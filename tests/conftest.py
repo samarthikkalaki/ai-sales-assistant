@@ -2,11 +2,15 @@ import os
 from collections.abc import Iterator
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import Engine, text
 
+from app.db.connection import create_db_engine
 from tests.database_guard import require_test_database
 
 
@@ -39,3 +43,24 @@ def app() -> FastAPI:
 def client(app: FastAPI) -> Iterator[TestClient]:
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture(scope="session")
+def alembic_config() -> Config:
+    require_test_database(os.environ["DATABASE_URL"])
+    return Config("alembic.ini")
+
+
+@pytest.fixture(scope="session")
+def migrated_database(alembic_config: Config) -> None:
+    command.upgrade(alembic_config, "head")
+
+
+@pytest.fixture
+def db_engine(migrated_database: None) -> Iterator[Engine]:
+    """An engine on the test database, with the sales tables empty."""
+    engine = create_db_engine(require_test_database(os.environ["DATABASE_URL"]))
+    with engine.begin() as connection:
+        connection.execute(text("TRUNCATE sales_txn, o_site"))
+    yield engine
+    engine.dispose()

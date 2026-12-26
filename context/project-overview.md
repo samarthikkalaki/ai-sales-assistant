@@ -24,7 +24,7 @@ retrieval must be measured against the eval set.
 ## Locked v1 scope (one spec each, in build order)
 
 1. Setup: FastAPI, Docker Postgres, config, CI
-2. Schema and seed data: 4 stores, 2 years of sales up to today
+2. Schema and seed data: 4 stores, 2 years of sales ending yesterday
 3. SQL safety: single-SELECT check, schema validation, read-only database
    user, query timeout, row limit
 4. Text-to-SQL: generate, validate, run, retry once on error, answer
