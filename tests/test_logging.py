@@ -1,6 +1,7 @@
 import io
 import json
 import logging
+import re
 from collections.abc import Iterator
 
 import pytest
@@ -43,7 +44,13 @@ def test_unexpected_error_is_logged_on_the_same_line(
 ) -> None:
     @app.get("/boom")
     def boom() -> None:
-        raise RuntimeError("internal detail")
+        try:
+            try:
+                raise KeyError("context detail")
+            except KeyError:
+                raise ValueError("cause detail")  # noqa: B904
+        except ValueError as error:
+            raise RuntimeError("internal detail") from error
 
     client.get("/boom")
 
@@ -51,7 +58,11 @@ def test_unexpected_error_is_logged_on_the_same_line(
     assert len(lines) == 1
     entry = json.loads(lines[0])
     assert entry["status"] == 500
-    assert "internal detail" in entry["error"]
+    types = [item["type"] for item in entry["error"]]
+    assert types == ["RuntimeError", "ValueError", "KeyError"]
+    for item in entry["error"]:
+        assert any(re.search(r"test_logging\.py:\d+$", place) for place in item["at"])
+    assert "detail" not in lines[0]
 
 
 def test_each_request_gets_its_own_id(client: TestClient) -> None:

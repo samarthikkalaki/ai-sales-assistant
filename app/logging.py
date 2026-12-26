@@ -31,6 +31,28 @@ def configure_logging() -> None:
     logging.getLogger("uvicorn.access").disabled = True
 
 
+def describe_error(error: BaseException) -> list[dict[str, object]]:
+    """List each exception in the chain by type and location.
+
+    Messages and source lines are left out: they may hold secrets.
+    """
+    chain: list[dict[str, object]] = []
+    seen: set[int] = set()
+    current: BaseException | None = error
+    while current and id(current) not in seen:
+        seen.add(id(current))
+        frames = traceback.extract_tb(current.__traceback__)
+        chain.append(
+            {
+                "type": type(current).__name__,
+                "at": [f"{frame.filename}:{frame.lineno}" for frame in frames],
+            }
+        )
+        context = None if current.__suppress_context__ else current.__context__
+        current = current.__cause__ or context
+    return chain
+
+
 async def log_requests(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
@@ -38,11 +60,11 @@ async def log_requests(
     request_id = uuid4().hex
     request.state.request_id = request_id
     started = time.perf_counter()
-    failure: str | None = None
+    failure: list[dict[str, object]] = []
     try:
         response = await call_next(request)
-    except Exception:
-        failure = traceback.format_exc()
+    except Exception as error:
+        failure = describe_error(error)
         response = error_response(
             request_id, AppError.status_code, AppError.error_code, AppError.message
         )
