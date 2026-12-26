@@ -26,6 +26,9 @@ LLM-generated SQL, example retrieval and sales forecasts.
 ## Commands
 
 - Start the database: `docker compose up -d`
+- Create or update the tables: `alembic upgrade head`
+- Seed dummy sales: `python -m jobs.seed` (replaces all sales;
+  `--end-date YYYY-MM-DD` is optional)
 - Run the app: `uvicorn app.main:app --reload`
 - Lint: `ruff check .`
 - Test: `pytest`
