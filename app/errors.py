@@ -4,6 +4,14 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 HTTP_ERROR_CODES = {404: "not_found", 405: "method_not_allowed"}
+# Text to look for in a cause, and the fixed reason to log for it.
+KNOWN_REASONS = {
+    "connection refused": "connection refused",
+    "timeout expired": "connection timed out",
+    "password authentication failed": "password authentication failed",
+    "failed to resolve host": "host not found",
+    "does not exist": "database or user does not exist",
+}
 
 
 class SettingsError(Exception):
@@ -38,7 +46,23 @@ def error_response(
     )
 
 
+def describe_cause(cause: BaseException) -> str:
+    """Summarise a cause for the log without copying any of its message.
+
+    The message may hold a password or connection string.
+    """
+    name = type(cause).__name__
+    message = str(cause).lower()
+    for text, reason in KNOWN_REASONS.items():
+        if text in message:
+            return f"{name}: {reason}"
+    return name
+
+
 def handle_app_error(request: Request, error: AppError) -> JSONResponse:
+    request.state.error_code = error.error_code
+    if error.__cause__:
+        request.state.reason = describe_cause(error.__cause__)
     return error_response(
         request.state.request_id, error.status_code, error.error_code, error.message
     )

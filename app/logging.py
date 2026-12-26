@@ -54,6 +54,9 @@ async def log_requests(
         "status": response.status_code,
         "duration_ms": round((time.perf_counter() - started) * 1000, 2),
     }
+    for name in ("error_code", "reason"):
+        if value := getattr(request.state, name, None):
+            fields[name] = value
     if failure:
         fields["error"] = failure
     logger.info("request", extra={"fields": fields})

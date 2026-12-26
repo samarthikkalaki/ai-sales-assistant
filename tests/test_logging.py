@@ -7,7 +7,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.errors import DatabaseUnavailableError
 from app.logging import REQUEST_LOGGER, JsonFormatter
+from app.main import create_app
+from app.settings import Settings
+from tests.test_health import UNREACHABLE_URL
 
 
 @pytest.fixture
@@ -56,3 +60,37 @@ def test_each_request_gets_its_own_id(client: TestClient) -> None:
 
     assert first.headers["X-Request-ID"] != "from-client"
     assert first.headers["X-Request-ID"] != second.headers["X-Request-ID"]
+
+
+def test_known_error_cause_is_logged_without_secrets(
+    log_output: io.StringIO,
+) -> None:
+    app = create_app(Settings(database_url=UNREACHABLE_URL))
+    with TestClient(app) as client:
+        response = client.get("/health")
+
+    line = log_output.getvalue().strip()
+    entry = json.loads(line)
+    assert entry["error_code"] == "database_unavailable"
+    assert entry["reason"] == "OperationalError: connection refused"
+    assert "secret" not in line
+    assert "postgresql" not in line
+    assert set(response.json()) == {"error_code", "message", "request_id"}
+
+
+def test_reason_never_copies_the_cause_message(
+    app: FastAPI, client: TestClient, log_output: io.StringIO
+) -> None:
+    @app.get("/caused")
+    def caused() -> None:
+        try:
+            raise RuntimeError(UNREACHABLE_URL)
+        except RuntimeError as error:
+            raise DatabaseUnavailableError() from error
+
+    client.get("/caused")
+
+    line = log_output.getvalue().strip()
+    assert json.loads(line)["reason"] == "RuntimeError"
+    assert "secret" not in line
+    assert "postgresql" not in line
