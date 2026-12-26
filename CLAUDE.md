@@ -12,7 +12,7 @@ LLM-generated SQL, example retrieval and sales forecasts.
 3. `context/code-standards.md`
 4. `context/ai-workflow-rules.md`
 5. `context/progress-tracker.md`, if it exists
-6. The current spec in `context/feature-spec/`
+6. The current spec in `context/feature-specs/`
 
 ## Rules that always apply
 
